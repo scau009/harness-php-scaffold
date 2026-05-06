@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Bash({{TEST_CMD}} *)",
+      "Bash({{FORMAT_CMD}} *)",
+      "Bash({{STATIC_ANALYSIS_CMD}} *)",
+      "Bash({{INSTALL_CMD}} *)"
+    ]
+  },
+  "hooks": {
+    "Notification": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "osascript -e 'display notification \"Claude Code needs your attention\" with title \"Claude Code\"'"
+          }
+        ]
+      }
+    ]
+  }
+}

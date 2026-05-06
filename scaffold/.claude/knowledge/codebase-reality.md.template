@@ -1,0 +1,16 @@
+# Codebase Reality
+
+Things that are true about this codebase but may not be obvious from CLAUDE.md alone. Read this before making architectural decisions.
+
+## Format
+Each entry: `- <date>: <observation> — <implication for new work>`
+
+## Entries
+
+<!-- 示例格式（可删除）：
+- YYYY-MM-DD: 项目使用 <ORM> 与完整的 Entity/Repository 层 — 新功能应使用 Entity + Repository 模式，而非直接 SQL
+- YYYY-MM-DD: Repository 层采用 interface + implementation 模式 — Service 层应依赖接口，实现细节保留在 Repository 类中
+- YYYY-MM-DD: Controller 保持精简（~30 行/action），Service 可承载更多逻辑 — 不要过早拆分 Service；每个聚合一个 Service 足够
+-->
+
+（此文件由各 skill 在迭代过程中逐步填充。初始为空。）

@@ -1,0 +1,124 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code when working in this repository.
+
+## Quick Start
+
+- **{{LANG_VERSION}}** / **{{FRAMEWORK}}** in `{{SRC_DIR}}`
+- All commands run from `{{RUN_PREFIX}}`
+- Proxy (if needed): `{{PROXY_ENV}}`
+
+```bash
+{{RUN_PREFIX}}
+
+# Dev server
+{{DEV_SERVER_CMD}}
+
+# Console
+{{CONSOLE_CMD}}
+
+# Tests
+{{TEST_CMD}}                          # all
+{{TEST_CMD}} --filter=TestName        # single
+
+# Code quality (must pass clean before commit)
+{{FORMAT_CMD}}
+{{STATIC_ANALYSIS_CMD}}
+```
+
+## Architecture
+
+{{ARCHITECTURE_OVERVIEW}}
+
+## Code Conventions
+
+### Layering
+
+```
+{{SRC_DIR}}/
+  Controller/   — parse request, call service, return response
+  Service/      — business logic
+  Dto/          — readonly classes, constructor promotion
+  Entity/       — ORM entities
+  Repository/   — interface + implementation
+  Exception/    — domain exceptions
+  EventListener/ — e.g. exception → JSON
+```
+
+- Controllers thin; no business logic
+- Constructor injection only; type-hint interfaces not concretions
+- CLI commands via attributes/annotations, never service locator
+
+### Language
+
+- Strict types where supported
+- Prefer: constructor promotion, readonly classes, backed enums, match/switch expressions
+- Named arguments only when parameter meaning is ambiguous
+- PSR standards enforced by formatter
+- No dead code, no env vars directly, configuration in `.env` / `.env.dev`
+
+### API
+
+- Always JSON response; never HTML or redirect
+- Error shape: `{"error": {"code": "...", "message": "..."}}`
+- Status codes: 200 (ok), 201 (created + `Location`), 204 (no body), 400 (validation), 404 (not found), 422 (semantic error), 500 (server error)
+- Throw domain exceptions from services; let the exception listener convert to JSON
+
+### Testing
+
+- `App\Tests\` namespace, one test class per source class
+- Unit tests: mock via built-in framework, no kernel boot
+- Integration tests: hit endpoints, assert status + JSON
+
+## Code Quality Gate
+
+Format → static analysis → comment check. Defined in `.claude/knowledge/code-quality-gate.md`.
+
+## Verification
+
+Exit codes, shell patterns, 3-round fix loop, hard-fail rules. Defined in `.claude/knowledge/verification-conventions.md`.
+{{FRAMEWORK_VERIFICATION_SECTION}}
+
+## Skills
+
+Five skills in `.claude/skills/<name>/SKILL.md`. Each auto-triggers roadmap on completion.
+
+```
+feature-analyzer ──→ feature-implement ──→ roadmap
+bug-fixer ────────────────────────────────→ roadmap
+refactor-expert ──────────────────────────→ roadmap
+```
+
+| Trigger phrase | Skill | Output |
+|---------------|-------|--------|
+| "Build X", "Add feature Y" | **feature-analyzer** | `docs/features/<name>/` — REQUIREMENT.md + tasks + verify.sh (no code) |
+| "Implement tasks for X" | **feature-implement** | Implements tasks one-by-one, verify-fix loops, commits per task |
+| "Bug: ...", "X is broken" | **bug-fixer** | `docs/bugs/<name>/` — BUG.md → Plan subagent → fix → verify → commit |
+| "Refactor X", "Too big" | **refactor-expert** | `docs/refactors/<name>/` — code smell analysis → test baseline → stepwise transform → commit |
+| Manual record | **roadmap** | Appends dated entry to ROADMAP.md |
+
+**Principles**: Q&A one question at a time before code. Plan subagent for complex planning. Commit per milestone. Don't skip verification.
+
+## Knowledge Base
+
+`.claude/knowledge/` files are read by skills on startup. After each iteration, write back newly discovered patterns.
+
+| File | Content |
+|------|---------|
+| `codebase-reality.md` | Conventions not in CLAUDE.md |
+| `verification-pitfalls.md` | Known verification gotchas |
+| `verification-conventions.md` | Exit codes, shell patterns, verification cheat sheet |
+| `code-quality-gate.md` | Format → static analysis → comment check |
+| `bug-patterns.md` | Recurring bug patterns (required for bug-fixer) |
+| `knowledge-base-protocol.md` | How to read the knowledge base |
+
+## Docs Structure
+
+```
+docs/
+├── features/<name>/          REQUIREMENT.md, tasks/{README.md, artifacts/}, verify.sh
+├── bugs/<name>/              BUG.md, fix-plan.md, artifacts/
+└── refactors/<name>/         ANALYSIS.md, REFACTOR_PLAN.md, artifacts/
+```
+
+`ROADMAP.md` at repo root records every iteration in reverse chrono order.

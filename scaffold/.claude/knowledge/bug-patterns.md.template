@@ -1,0 +1,15 @@
+# Bug Patterns
+
+Recurring bug patterns discovered during fixes. Read this before analyzing a new bug.
+
+## Format
+Each entry: `- <date>: <pattern> — <typical root cause> — <fix approach>`
+
+## Entries
+
+<!-- 示例格式（可删除）：
+- YYYY-MM-DD: 删除含关联数据的实体时静默失败 — Service 层缺少级联验证 — 在 Service.delete() 前添加子项存在性检查，抛出领域特定异常
+- YYYY-MM-DD: <pattern> — <root cause> — <fix approach>
+-->
+
+（此文件由 bug-fixer skill 在修复过程中逐步填充。初始为空。）
