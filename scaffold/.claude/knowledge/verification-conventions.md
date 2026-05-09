@@ -65,6 +65,141 @@ bash /tmp/verify.sh > artifacts/verify.log 2>&1
 VERIFY_EXIT=$?  # 这里直接取没问题，因为没有管道
 ```
 
+## 按变更类型的强制验证模式
+
+设计验证命令时，必须根据任务涉及的变更类型，遵循对应的强制验证模式。每个模式中的检查项为 **必选项**（MUST），不可跳过或降级。一个任务涉及多种变更类型时，所有适用的模式都必须覆盖。
+
+验证命令中涉及的真实值（表名、列名、路由路径、字段名、状态码等）必须从实际代码或 schema 中提取，严禁猜测。
+
+### HTTP API（新增/修改路由）
+
+任何涉及 HTTP API 端点新增、修改、或行为变更的任务，其 verification 数组必须包含以下全部检查：
+
+| # | 检查项 | 必须判定 |
+|---|--------|----------|
+| 1 | 成功响应状态码 | `http_code` 精确等于预期值（200/201/204 等） |
+| 2 | 响应 Body 关键字段 | 用 `jq -e` 断言核心字段存在且值正确 |
+| 3 | 必填参数缺失时的错误响应 | 省略必填字段，返回 4xx |
+| 4 | 无效输入时的错误响应 | 传入非法值（空字符串、超长、错误类型），返回 4xx |
+
+```bash
+# 正确示例：4 项全部覆盖
+
+# 1. 成功状态码
+EXPECTED=201
+ACTUAL=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/users" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"test","email":"t@t.com"}')
+[ "$ACTUAL" -eq "$EXPECTED" ]
+
+# 2. Body 关键字段
+curl -s -X POST "$BASE_URL/api/users" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"test","email":"t@t.com"}' | jq -e '.data.id'
+
+# 3. 缺必填字段 → 422
+curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/users" \
+  -H 'Content-Type: application/json' \
+  -d '{}' | grep -qE '400|422'
+
+# 4. 无效输入 → 422
+curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/users" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","email":"not-an-email"}' | grep -qE '400|422'
+```
+
+### 数据库（表结构变更 / 数据迁移 / 查询逻辑）
+
+任何涉及数据库 DDL、DML、或查询逻辑变更的任务，其 verification 数组必须包含以下检查：
+
+| # | 检查项 | 必须判定 |
+|---|--------|----------|
+| 1 | Schema 生效 | 表/列/索引确实存在，类型、nullable、默认值正确 |
+| 2 | 数据正确性 | 关键行的值符合预期（用 `SELECT` + `grep` 或 `diff`） |
+| 3 | 约束生效 | 尝试违规写入，必须被数据库拒绝（退出码非 0） |
+
+```bash
+# 正确示例：3 项全部覆盖
+
+# 1. Schema 生效（列存在 + 类型正确）
+{{DB_CLI}} -e "SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='{{DB_NAME}}' AND TABLE_NAME='users' AND COLUMN_NAME='email'" | grep -q 'email'
+
+# 2. 数据正确性（迁移后数据完整）
+{{DB_CLI}} -e "SELECT email FROM users WHERE id=1" | grep -q 'expected@example.com'
+
+# 3. 约束生效（唯一约束拒绝重复插入）
+! {{DB_CLI}} -e "INSERT INTO users (email) VALUES ('expected@example.com')" 2>&1
+```
+
+> `{{DB_CLI}}` 和 `{{DB_NAME}}` 的具体值见 `.claude/adapters/<framework>/verification-cheatsheet.md`。如框架适配器未定义，使用项目 `DATABASE_URL` 解析。
+
+### 业务逻辑 / 服务层（无 HTTP 面、无 DB 面）
+
+纯逻辑层（Service 类、Domain 模型、工具函数）通过框架测试命令验证：
+
+| # | 检查项 | 必须判定 |
+|---|--------|----------|
+| 1 | 相关测试通过 | 使用项目测试命令筛选相关测试类/方法 |
+| 2 | 边界条件覆盖 | 确保边界输入的测试存在并通过 |
+
+```bash
+# 1. 相关测试通过
+{{TEST_CMD}} --filter=<RelatedTestClass>
+
+# 2. 边界测试通过（如存在）
+{{TEST_CMD}} --filter=<RelatedEdgeCaseTest>
+```
+
+> `{{TEST_CMD}}` 的具体值见 `.claude/adapters/<framework>/verification-cheatsheet.md`。
+
+### CLI 命令（新增/修改控制台命令）
+
+| # | 检查项 | 必须判定 |
+|---|--------|----------|
+| 1 | 命令存在且可执行 | `{{CONSOLE}} list` 输出包含命令名 |
+| 2 | 正常输入产生预期输出 | 运行命令，断言 stdout/stderr 和退出码 |
+| 3 | 异常输入产生友好错误 | 缺参数或非法参数，退出码非 0 + stderr 有内容 |
+
+```bash
+# 1. 命令已注册
+{{CONSOLE}} list | grep -q 'app:my-command'
+
+# 2. 正常执行
+{{CONSOLE}} app:my-command --arg=value | grep -q 'Expected output'
+
+# 3. 缺参数报错
+! {{CONSOLE}} app:my-command 2>&1 >/dev/null | grep -q '.'
+```
+
+> `{{CONSOLE}}` 的具体值见 `.claude/adapters/<framework>/verification-cheatsheet.md`。
+
+### 配置文件 / 环境变量
+
+| # | 检查项 | 必须判定 |
+|---|--------|----------|
+| 1 | 配置键存在 | `grep` 或工具读取配置文件 |
+| 2 | 配置值可解析 | 应用能正确读取（如 `{{CONSOLE}} debug:config`） |
+
+```bash
+# 1. 配置键存在
+grep -q '<key>' <config-file>
+
+# 2. 应用可解析
+{{CONSOLE}} debug:config <bundle> | grep -q '<expected_value>'
+```
+
+### 反模式：验证模式选择错误
+
+以下情况视为 Level 1 反模式（🛑 暂停，报告用户）：
+
+| 错误 | 示例 |
+|------|------|
+| HTTP API 变更但缺少 curl 验证 | 新增 POST 路由，验证命令只跑单元测试，没有真正发 HTTP 请求 |
+| 数据库变更但缺少 SQL 验证 | 新增 migration，验证命令只检查 migration 文件存在，不检查 schema/数据 |
+| 用测试命令代替端到端验证 | 声称"测试通过了所以 API 肯定没问题" |
+
+---
+
 ## 三级预检协议
 
 feature-implement 在执行任务验证命令前，必须按三级分类检查每条命令：

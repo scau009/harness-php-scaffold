@@ -2,6 +2,24 @@
 
 Symfony 框架特定验证命令速查表。设计验证命令时与本文件对照。
 
+## 占位符映射
+
+`verification-conventions.md` 中的通用占位符在 Symfony 项目中的对应值：
+
+| 占位符 | Symfony 值 | 说明 |
+|--------|-----------|------|
+| `{{TEST_CMD}}` | `php bin/phpunit` | 测试运行器 |
+| `{{FORMAT_CMD}}` | `vendor/bin/php-cs-fixer fix` | 代码格式化 |
+| `{{STATIC_ANALYSIS_CMD}}` | `vendor/bin/phpstan analyze` | 静态分析 |
+| `{{LINT_CMD}}` | `php -l` | 语法检查 |
+| `{{CONSOLE}}` | `php bin/console` | Symfony 控制台 |
+| `{{DB_CLI}}` | `php bin/console dbal:run-sql` 或 `mysql` | 数据库 CLI（优先用 dbal:run-sql） |
+| `{{DB_NAME}}` | 从 `DATABASE_URL` 环境变量或 `doctrine.yaml` 解析 | 数据库名 |
+| `{{INSTALL_CMD}}` | `composer install` | 依赖安装 |
+| `{{DEV_SERVER_CMD}}` | `symfony server:start` 或 `php -S localhost:8000 -t public/` | 开发服务器 |
+
+> `{{DB_CLI}}` 首选 `php bin/console dbal:run-sql`，因为它复用 Doctrine DBAL 连接配置，无需额外认证。仅在 dbal:run-sql 不可用（如未安装 DoctrineBundle）时回退到 `mysql` 并手动指定 `-u`/`-p`/`-h`/`-D` 参数。`{{DB_NAME}}` 优先用 `php bin/console debug:container --parameter=env(DATABASE_URL) --format=json | jq -r '...' ` 解析，失败时 grep `DATABASE_URL=` .env 文件。
+
 ## 退出码约定
 
 | 命令 | 退出码 0 含义 | 退出码非 0 含义 |

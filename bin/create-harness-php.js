@@ -9,11 +9,103 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SCAFFOLD = join(__dirname, '..', 'scaffold');
 const CWD = process.cwd();
 const IS_TTY = process.stdin.isTTY;
+const USE_COLOR = process.stdout.isTTY;
+
+// ─── Version ──────────────────────────────────────────────────────────
+
+const PKG = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf-8'));
+const VERSION = PKG.version;
+
+// ─── ANSI colors (only when stdout is a TTY) ──────────────────────────
+
+const c = USE_COLOR
+  ? {
+      reset: '\x1b[0m',
+      bold: '\x1b[1m',
+      dim: '\x1b[2m',
+      cyan: '\x1b[36m',
+      cyanBright: '\x1b[96m',
+      green: '\x1b[32m',
+      greenBright: '\x1b[92m',
+      yellow: '\x1b[33m',
+      yellowBright: '\x1b[93m',
+      magenta: '\x1b[35m',
+      magentaBright: '\x1b[95m',
+      blue: '\x1b[34m',
+      blueBright: '\x1b[94m',
+      red: '\x1b[31m',
+      white: '\x1b[37m',
+      whiteBright: '\x1b[97m',
+      gray: '\x1b[90m',
+    }
+  : {
+      reset: '', bold: '', dim: '', cyan: '', cyanBright: '', green: '', greenBright: '',
+      yellow: '', yellowBright: '', magenta: '', magentaBright: '', blue: '', blueBright: '',
+      red: '', white: '', whiteBright: '', gray: '',
+    };
+
+// ─── Drawing helpers ──────────────────────────────────────────────────
+
+function box(lines, color = 'cyan') {
+  const maxLen = Math.max(...lines.map(l => stripAnsi(l).length));
+  const top = `  ┌${'─'.repeat(maxLen + 2)}┐`;
+  const bottom = `  └${'─'.repeat(maxLen + 2)}┘`;
+  console.log(c[color] + c.bold + top + c.reset);
+  for (const line of lines) {
+    const pad = maxLen - stripAnsi(line).length;
+    console.log(`${c[color]}${c.bold}  │${c.reset}  ${line}${' '.repeat(pad)}  ${c[color]}${c.bold}│${c.reset}`);
+  }
+  console.log(c[color] + c.bold + bottom + c.reset);
+}
+
+function stripAnsi(str) {
+  return str.replace(/\x1b\[\d+(;\d+)?m/g, '');
+}
+
+function banner() {
+  console.log('');
+  box([
+    `${c.cyanBright}${c.bold}Harness PHP${c.reset}  ${c.dim}— Claude Code Engineering Scaffold${c.reset}`,
+    `${c.gray}v${VERSION}${c.reset}`,
+    '',
+    `${c.dim}Bootstrap code-quality gates, verification skills,${c.reset}`,
+    `${c.dim}and framework-specific knowledge into PHP projects.${c.reset}`,
+  ]);
+  console.log('');
+}
+
+function header(title) {
+  console.log(`\n  ${c.bold}${c.cyanBright}▸ ${title}${c.reset}`);
+  console.log(`  ${c.dim}${'─'.repeat(40)}${c.reset}`);
+}
+
+function done(msg) {
+  console.log(`  ${c.greenBright}${c.bold}✔${c.reset} ${msg}`);
+}
+
+function warn(msg) {
+  console.log(`  ${c.yellowBright}${c.bold}⚠${c.reset}  ${c.yellow}${msg}${c.reset}`);
+}
+
+function err(msg) {
+  console.log(`  ${c.red}${c.bold}✘${c.reset} ${c.red}${msg}${c.reset}`);
+}
+
+function step(n, total, msg) {
+  console.log(`  ${c.cyan}[${n}/${total}]${c.reset} ${msg}`);
+}
+
+function label(key) {
+  return `${c.dim}${key}:${c.reset}`;
+}
+
+function keyValue(key, val, col) {
+  const k = `${c.dim}${key}${c.reset}`;
+  const v = c[col || 'white'] ? `${c[col || 'white']}${val}${c.reset}` : val;
+  console.log(`    ${k}: ${v}`);
+}
 
 // ─── UI helpers ───────────────────────────────────────────────────────
-
-// When stdin is a TTY, use readline for interactive prompts.
-// When piped (non-TTY), read answers line-by-line from stdin.
 
 const rl = IS_TTY ? readline.createInterface({ input: process.stdin, output: process.stdout }) : null;
 const stdinLines = [];
@@ -23,7 +115,6 @@ if (!IS_TTY) {
   process.stdin.setEncoding('utf-8');
   process.stdin.on('data', chunk => {
     const lines = chunk.split('\n');
-    // The last element might be incomplete; handle on 'end'
     stdinLines.push(...lines.slice(0, -1));
     stdinLines.push(lines[lines.length - 1]);
   });
@@ -31,7 +122,6 @@ if (!IS_TTY) {
 }
 
 async function readLineNonTTY() {
-  // Wait for at least one line to be available
   while (stdinLines.length === 0 && !stdinDone) {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
@@ -40,25 +130,15 @@ async function readLineNonTTY() {
 
 const q = IS_TTY
   ? (prompt, def) => new Promise(resolve => {
-      rl.question(def ? `${prompt} [${def}]: ` : `${prompt}: `, a => resolve(a.trim() || def || ''));
+      const promptText = def
+        ? `${c.dim}${prompt} ${c.gray}[${def}]${c.reset}: `
+        : `${c.dim}${prompt}${c.reset}: `;
+      rl.question(promptText, a => resolve(a.trim() || def || ''));
     })
   : async (_prompt, def) => {
       const answer = await readLineNonTTY();
       return answer || def || '';
     };
-
-function header(title) {
-  console.log(`\n  ${title}`);
-  console.log('  ' + '─'.repeat(title.length));
-}
-
-function done(msg) {
-  console.log(`\n  ✅ ${msg}`);
-}
-
-function warn(msg) {
-  console.log(`  ⚠️  ${msg}`);
-}
 
 // ─── Detection ─────────────────────────────────────────────────────────
 
@@ -72,6 +152,7 @@ function detectExisting() {
     let framework = null;
 
     if (deps['symfony/framework-bundle']) framework = 'symfony';
+    else if (deps['bloom-packages/framework']) framework = 'bloom';
     else if (deps['laravel/framework']) framework = 'laravel';
     else if (deps['slim/slim']) framework = 'slim';
 
@@ -113,18 +194,15 @@ function copyAndFill(srcDir, destDir, vars, merge = false) {
       continue;
     }
 
-    // Determine target filename: strip .template suffix
     let destFile = dest;
     if (dest.endsWith('.template')) {
       destFile = dest.replace(/\.template$/, '');
     }
 
-    // Merge mode: skip if already exists
     if (merge && existsSync(destFile)) {
       continue;
     }
 
-    // Read, fill, write
     mkdirSync(dirname(destFile), { recursive: true });
     let content = readFileSync(src, 'utf-8');
     content = fillTemplate(content, vars);
@@ -138,12 +216,10 @@ function mergeSettings(targetDir) {
   const settingsPath = join(targetDir, '.claude', 'settings.json');
   const localPath = join(targetDir, '.claude', 'settings.local.json');
 
-  // If no settings file at all, copy from scaffold
   if (!existsSync(settingsPath) && !existsSync(localPath)) return;
 
-  // Settings merging is complex; for now, warn user and keep existing
-  warn('已有 settings.json — 权限和 hooks 未自动合并。');
-  warn('请手动对比 scaffold 中的 .claude/settings.json.template 并合并需要的条目。');
+  warn('Existing settings.json detected — permissions & hooks not auto-merged.');
+  warn('Manually compare .claude/settings.json.template from scaffold and merge needed entries.');
 }
 
 // ─── Command maps ──────────────────────────────────────────────────────
@@ -179,6 +255,24 @@ const FRAMEWORK_DEFAULTS = {
 - **DI**: automatic dependency injection via service container
 - **PHPStan**: level 6 with larastan/larastan`,
   },
+  bloom: {
+    devServer: 'php artisan serve',
+    consoleCmd: 'php artisan',
+    runPrefix: '',
+    testCmd: './vendor/bin/phpunit',
+    formatCmd: './vendor/bin/php-cs-fixer fix',
+    staticAnalysis: './vendor/bin/phpstan analyze',
+    installCmd: 'composer install',
+    lintCmd: './vendor/bin/phplint',
+    architecture: `Laravel-based with Bloom Model Architecture (Data/Logical/Find three-layer pattern).
+
+- **Model**: Data (DB/cache) → Logical (business logic) → Find (queries). Container::save()/rollback() lifecycle.
+- **View**: ViewAbstract with init()/run()/getResponse() — response shape {"data":..., "msg":..., "code":...}
+- **Routing**: routes/api.php for API routes, routes/web.php for web routes
+- **DI**: automatic dependency injection via Laravel service container
+- **Testing**: PHPUnit + orchestra/testbench with .env.phpunit
+- **Code Generation**: ./vendor/bin/framework codegen/docgen/mapgen`,
+  },
   slim: {
     devServer: 'php -S localhost:8000 -t public/',
     consoleCmd: 'php bin/console',
@@ -213,19 +307,26 @@ const FRAMEWORK_DEFAULTS = {
 
 function frameworkAdapter(fw) {
   if (fw === 'symfony') return 'symfony';
-  if (fw === 'laravel') return null; // future adapter
+  if (fw === 'laravel') return 'laravel';
+  if (fw === 'bloom') return 'bloom';
   return null;
+}
+
+function frameworkLabel(fw) {
+  const labels = {
+    symfony: `${c.magentaBright}Symfony${c.reset}`,
+    laravel: `${c.red}Laravel${c.reset}`,
+    bloom: `${c.greenBright}Bloom${c.reset}`,
+    slim: `${c.blueBright}Slim${c.reset}`,
+    none: `${c.dim}none${c.reset}`,
+  };
+  return labels[fw] || fw;
 }
 
 // ─── Main ──────────────────────────────────────────────────────────────
 
 async function main() {
-  console.log(`
-  ╔══════════════════════════════════════════╗
-  ║   🛠  create-harness-php v1.0.0          ║
-  ║   Claude Code harness for PHP projects   ║
-  ╚══════════════════════════════════════════╝
-  `);
+  banner();
 
   const existing = detectExisting();
 
@@ -234,11 +335,12 @@ async function main() {
   let adoptLevel = null;
 
   if (existing) {
-    header('Existing project detected');
-    console.log(`  Framework: ${existing.framework || 'none'}`);
-    console.log(`  Source dir: ${existing.srcDir}`);
-    if (existing.hasClaudeMd) console.log(`  CLAUDE.md: exists`);
-    if (existing.hasSkills) console.log(`  Skills: exist`);
+    header('Project detected');
+    keyValue('Framework', frameworkLabel(existing.framework || 'none'));
+    keyValue('Source dir', existing.srcDir);
+    if (existing.hasClaudeMd) keyValue('CLAUDE.md', 'exists', 'green');
+    if (existing.hasSkills) keyValue('Skills', 'exist', 'green');
+    if (existing.hasKnowledge) keyValue('Knowledge base', 'exists', 'green');
 
     const ans = await q('\n  New project mode or incremental adoption?', 'incremental');
     if (ans.startsWith('new') || ans.startsWith('n')) {
@@ -250,10 +352,10 @@ async function main() {
       } else if (!existing.hasSkills) {
         adoptLevel = 'L2';
       } else {
-        console.log('\n  Adoption levels:');
-        console.log('    L1 (minimal)  — knowledge base + quality gate only');
-        console.log('    L2 (standard) — L1 + all skills');
-        console.log('    L3 (full)     — overwrite CLAUDE.md with template');
+        console.log(`\n  ${c.bold}Adoption levels:${c.reset}`);
+        console.log(`    ${c.cyan}L1${c.reset} ${c.dim}(minimal)${c.reset}  — knowledge base + quality gate only`);
+        console.log(`    ${c.cyan}L2${c.reset} ${c.dim}(standard)${c.reset} — L1 + all skills`);
+        console.log(`    ${c.cyan}L3${c.reset} ${c.dim}(full)${c.reset}     — overwrite CLAUDE.md with template`);
         const lv = await q('\n  Choose adoption level', 'L2');
         adoptLevel = lv.toUpperCase().startsWith('L') ? lv.toUpperCase() : 'L2';
       }
@@ -265,7 +367,7 @@ async function main() {
 
   let fw;
   if (existing?.framework) {
-    console.log(`  Framework detected: ${existing.framework}`);
+    console.log(`  ${label('Framework detected')} ${frameworkLabel(existing.framework)}`);
     fw = existing.framework;
   } else {
     fw = await q('  Framework (symfony / laravel / slim / none)', 'symfony');
@@ -312,88 +414,110 @@ async function main() {
   };
 
   header('Summary');
-  for (const [k, v] of Object.entries(vars)) {
-    if (v) console.log(`  ${k}: ${v}`);
+  const summaryKeys = ['LANG_VERSION', 'FRAMEWORK', 'SRC_DIR', 'TEST_CMD', 'FORMAT_CMD', 'STATIC_ANALYSIS_CMD'];
+  for (const k of summaryKeys) {
+    if (vars[k]) keyValue(k, vars[k]);
   }
-  console.log(`  Mode: ${mode}${adoptLevel ? ` (${adoptLevel})` : ''}`);
+  keyValue('Mode', `${mode}${adoptLevel ? ` (${adoptLevel})` : ''}`, 'cyan');
 
   const ok = await q('\n  Proceed with these settings?', 'Y');
   if (!ok.toLowerCase().startsWith('y')) {
-    console.log('  Aborted.\n');
+    console.log(`\n  ${c.yellow}Aborted.${c.reset}\n`);
     process.exit(0);
   }
 
   // ── Execute ──
+  header('Installing harness');
   console.log('');
   const target = CWD;
   const scaffoldDir = SCAFFOLD;
+  const adapterName = frameworkAdapter(fw);
+  const hasAdapter = !!(adapterName && existsSync(join(scaffoldDir, '.claude', 'adapters', adapterName)));
 
-  // Determine what to copy based on mode
+  // Compute total steps up front so counters are accurate
+  let totalSteps = 0;
   if (mode === 'adopt') {
-    // L1: knowledge only
-    console.log('  Copying knowledge base...');
+    totalSteps = 1; // knowledge base
+    if (hasAdapter) totalSteps++;
+    if (adoptLevel === 'L2' || adoptLevel === 'L3') {
+      totalSteps++; // skills
+      if (!existsSync(join(target, 'docs', 'STRUCTURE.md'))) totalSteps++; // docs
+    }
+    if (adoptLevel === 'L3') totalSteps++; // CLAUDE.md
+  } else {
+    totalSteps = 2; // skills + knowledge
+    if (hasAdapter) totalSteps++; // adapter
+    totalSteps += 4; // CLAUDE.md + ROADMAP.md + settings.json + docs
+  }
+
+  let stepNum = 0;
+
+  if (mode === 'adopt') {
+    stepNum++;
+    step(stepNum, totalSteps, 'Copying knowledge base');
     copyAndFill(join(scaffoldDir, '.claude', 'knowledge'), join(target, '.claude', 'knowledge'), vars, false);
 
-    // Adapter
-    const adapterName = frameworkAdapter(fw);
-    if (adapterName) {
+    if (hasAdapter) {
       const adapterSrc = join(scaffoldDir, '.claude', 'adapters', adapterName);
-      if (existsSync(adapterSrc)) {
-        console.log(`  Copying ${adapterName} adapter...`);
-        copyAndFill(adapterSrc, join(target, '.claude', 'adapters', adapterName), vars, false);
-      }
+      stepNum++;
+      step(stepNum, totalSteps, `Copying ${adapterName} adapter`);
+      copyAndFill(adapterSrc, join(target, '.claude', 'adapters', adapterName), vars, false);
     }
 
     if (adoptLevel === 'L2' || adoptLevel === 'L3') {
-      console.log('  Copying skills...');
+      stepNum++;
+      step(stepNum, totalSteps, 'Copying skills');
       copyAndFill(join(scaffoldDir, '.claude', 'skills'), join(target, '.claude', 'skills'), vars, true);
 
-      // docs structure
       if (!existsSync(join(target, 'docs', 'STRUCTURE.md'))) {
-        console.log('  Copying docs structure...');
+        stepNum++;
+        step(stepNum, totalSteps, 'Copying docs structure');
         copyAndFill(join(scaffoldDir, 'docs'), join(target, 'docs'), vars, true);
       }
     }
 
     if (adoptLevel === 'L3') {
-      console.log('  Writing CLAUDE.md...');
+      stepNum++;
+      step(stepNum, totalSteps, 'Writing CLAUDE.md');
       const template = readFileSync(join(scaffoldDir, 'CLAUDE.md.template'), 'utf-8');
       writeFileSync(join(target, 'CLAUDE.md'), fillTemplate(template, vars), 'utf-8');
     }
 
     mergeSettings(target);
   } else {
-    // New project: full copy
-    console.log('  Copying skills...');
+    stepNum++;
+    step(stepNum, totalSteps, 'Copying skills');
     copyAndFill(join(scaffoldDir, '.claude', 'skills'), join(target, '.claude', 'skills'), vars, false);
 
-    console.log('  Copying knowledge base...');
+    stepNum++;
+    step(stepNum, totalSteps, 'Copying knowledge base');
     copyAndFill(join(scaffoldDir, '.claude', 'knowledge'), join(target, '.claude', 'knowledge'), vars, false);
 
-    // Adapter
-    const adapterName = frameworkAdapter(fw);
-    if (adapterName) {
+    if (hasAdapter) {
       const adapterSrc = join(scaffoldDir, '.claude', 'adapters', adapterName);
-      if (existsSync(adapterSrc)) {
-        console.log(`  Copying ${adapterName} adapter...`);
-        copyAndFill(adapterSrc, join(target, '.claude', 'adapters', adapterName), vars, false);
-      }
+      stepNum++;
+      step(stepNum, totalSteps, `Copying ${adapterName} adapter`);
+      copyAndFill(adapterSrc, join(target, '.claude', 'adapters', adapterName), vars, false);
     }
 
-    console.log('  Writing CLAUDE.md...');
+    stepNum++;
+    step(stepNum, totalSteps, 'Writing CLAUDE.md');
     const template = readFileSync(join(scaffoldDir, 'CLAUDE.md.template'), 'utf-8');
     writeFileSync(join(target, 'CLAUDE.md'), fillTemplate(template, vars), 'utf-8');
 
-    console.log('  Writing ROADMAP.md...');
+    stepNum++;
+    step(stepNum, totalSteps, 'Writing ROADMAP.md');
     const roadmapTemplate = readFileSync(join(scaffoldDir, 'ROADMAP.md.template'), 'utf-8');
     writeFileSync(join(target, 'ROADMAP.md'), fillTemplate(roadmapTemplate, vars), 'utf-8');
 
-    console.log('  Writing settings.json...');
+    stepNum++;
+    step(stepNum, totalSteps, 'Writing settings.json');
     const settingsTemplate = readFileSync(join(scaffoldDir, '.claude', 'settings.json.template'), 'utf-8');
     mkdirSync(join(target, '.claude'), { recursive: true });
     writeFileSync(join(target, '.claude', 'settings.json'), fillTemplate(settingsTemplate, vars), 'utf-8');
 
-    console.log('  Copying docs structure...');
+    stepNum++;
+    step(stepNum, totalSteps, 'Copying docs structure');
     copyAndFill(join(scaffoldDir, 'docs'), join(target, 'docs'), vars, false);
   }
 
@@ -411,25 +535,33 @@ async function main() {
 
   // ── Done ──
   console.log('');
-  done('Harness installed!');
-  console.log('');
-  console.log('  Available skills:');
-  console.log('    feature-analyzer  — "Build X", "Add feature Y"');
-  console.log('    feature-implement — "Implement tasks for X"');
-  console.log('    bug-fixer         — "Bug: ...", "X is broken"');
-  console.log('    refactor-expert   — "Refactor X", "Too big"');
-  console.log('    roadmap           — manual: /roadmap <type> <name>');
-  console.log('');
-  console.log('  Next steps:');
-  console.log(`    ${testCmd}`);
-  console.log(`    ${formatCmd}`);
-  console.log(`    ${saCmd}`);
+  done(`Harness installed ${c.dim}·${c.reset} ${c.bold}${frameworkLabel(fw)}${c.reset}`);
+
+  console.log(`\n  ${c.bold}${c.cyanBright}Available skills${c.reset}`);
+  const skills = [
+    ['feature-analyzer', '"Build X", "Add feature Y"'],
+    ['feature-implement', '"Implement tasks for X"'],
+    ['bug-fixer', '"Bug: ...", "X is broken"'],
+    ['refactor-expert', '"Refactor X", "Too big"'],
+    ['roadmap', 'manual: /roadmap <type> <name>'],
+  ];
+  for (const [name, desc] of skills) {
+    console.log(`    ${c.cyanBright}${name.padEnd(20)}${c.reset} ${c.dim}— ${desc}${c.reset}`);
+  }
+
+  console.log(`\n  ${c.bold}${c.cyanBright}Next steps${c.reset}`);
+  const steps = [testCmd, formatCmd, saCmd];
+  for (const s of steps) {
+    if (s) console.log(`    ${c.dim}▸${c.reset} ${c.gray}${s}${c.reset}`);
+  }
+
+  console.log(`\n  ${c.dim}Docs:${c.reset} ${c.gray}https://github.com/scau009/harness-php-scaffold${c.reset}`);
   console.log('');
 
   rl?.close();
 }
 
-main().catch(err => {
-  console.error('Error:', err.message);
+main().catch(error => {
+  err(error.message);
   process.exit(1);
 });

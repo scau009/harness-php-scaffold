@@ -1,10 +1,10 @@
 {
   "name": "create-harness-php",
-  "version": "1.0.0",
+  "version": "0.1.0-beta",
   "description": "Interactive CLI to scaffold Claude Code harness engineering practices into PHP projects",
   "type": "module",
   "bin": {
-    "create-harness-php": "./bin/create-harness-php.mjs"
+    "create-harness-php": "./bin/create-harness-php.js"
   },
   "files": [
     "bin/",
@@ -22,7 +22,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/barry/harness-php-scaffold"
+    "url": "https://github.com/scau009/harness-php-scaffold"
   },
   "engines": {
     "node": ">=18"

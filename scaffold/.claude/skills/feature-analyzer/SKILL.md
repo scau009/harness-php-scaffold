@@ -180,6 +180,7 @@ You MUST complete these steps in order:
 > 1. 在分解任务前，先读取 `.claude/knowledge/verification-conventions.md`，了解退出码约定、shell 脚本约定、验证模式和反模式清单。
 > 2. 如存在 `.claude/adapters/<framework>/`，读取其中的验证速查表以获取框架特定的验证命令格式。
 > 3. 每个任务的 `verification` 字段中的所有命令必须遵循该文件中的全部约定。
+> 4. **强制性覆盖**：根据每个任务涉及的变更类型，必须覆盖 `verification-conventions.md` 中"按变更类型的强制验证模式"章节对应的全部检查项。HTTP API 任务必须有 curl、数据库任务必须有 SQL、CLI 任务必须有控制台命令调用。缺少任何必检项的任务视为不合格。
 >
 > 输出一个带 fenced code block 的 Markdown 响应，其中包含：
 > - 每个任务一个 fenced block（语言标注为 `task-<NN>`，如 `task-01`），内容是完整的任务 Markdown 文件正文
